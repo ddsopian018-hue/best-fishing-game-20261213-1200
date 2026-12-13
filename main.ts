@@ -1,7 +1,8 @@
-// Lantern Tide — make.fun entry program (Node 22, standard library only).
+// Lantern Tide: Sonar Depths — make.fun entry program (Node 22, stdlib only).
 //
-// The game itself is the static site under game/ (one index.html, canvas +
-// WebAudio, no network, no build step). This program hands it in: it copies
+// The game itself is the static site under game/ (index.html plus one-job
+// scripts under game/js/, canvas + WebAudio, no network, no build step).
+// This program hands it in: it copies
 // game/ and screenshots/ from beside this file into the output directory
 // (MAKEFUN_OUTPUT_DIR, or /output in the grader) and writes dossier.json
 // there with the vendored make.fun library, so the judge reads the same
@@ -42,7 +43,7 @@ try {
   const shots = existsSync(join(here, 'screenshots'))
     ? ' with its screenshots'
     : ' (warning: no screenshots/ beside main.ts)';
-  console.log('Lantern Tide: game/' + shots + ' and dossier.json (' + dossier.length + ' bytes) written to ' + out);
+  console.log('Lantern Tide: Sonar Depths: game/' + shots + ' and dossier.json (' + dossier.length + ' bytes) written to ' + out);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error('main.ts: no dossier.json written: ' + err.message);

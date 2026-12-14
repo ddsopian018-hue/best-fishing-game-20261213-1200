@@ -16,6 +16,13 @@
 
 let G = null;
 
+/* The weather front currently rewriting the odds. One accessor so
+   call sites read as intent ("is it squalling?") instead of index
+   arithmetic into FRONTS. */
+function currentFront() {
+  return FRONTS[G.front];
+}
+
 /* ---------- fresh day ---------- */
 
 function newGame() {
@@ -247,7 +254,7 @@ function spawnAmbient() {
  * and never vanishes mid-fight. */
 function syncBoss() {
   const present = G.ambient.some(f => f.sp.boss);
-  const squall = FRONTS[G.front].id === 'squall';
+  const squall = currentFront().id === 'squall';
   if (squall && !present) {
     G.ambient.push({
       sp: BOSS, x: 1020, y: 612, dir: -1, speed: 17, phase: 0, blip: 0,
@@ -575,7 +582,7 @@ function advanceDay(dt) {
     syncBoss();
     if (fr.id === 'squall') { G.lightning = 1; sfx.thunder(); }
   }
-  if (FRONTS[G.front].id === 'squall') {
+  if (currentFront().id === 'squall') {
     G.thunderIn -= dt;
     if (G.thunderIn <= 0) {
       G.thunderIn = rr(5, 11);

@@ -36,6 +36,12 @@ function label(str, tx, ty, font, colour, align, maxWidth) {
   else ctx.fillText(str, tx, ty);
 }
 
+/* Weights always read to one decimal on the priced surface;
+   one formatter keeps every ledger / creel / album row in step. */
+function kgText(kg) {
+  return kg.toFixed(1);
+}
+
 /* Filled track behind a progress value: a dim rounded slot with a
  * coloured fill whose width is a clamped fraction of the slot. */
 function track(tx, ty, tw, th, frac, colour, radius) {
@@ -116,7 +122,7 @@ function drawTopBar(G) {
   /* Count, weight, worth, purse — the whole day in one glance. */
   const big = '800 20px system-ui, sans-serif';
   label('🐟 Caught ' + G.caught, 592, 34, big, '#ffffff');
-  label('🧺 Creel ' + creelKg(G).toFixed(1) + ' kg', 742, 34, big, '#ffffff');
+  label('🧺 Creel ' + kgText(creelKg(G)) + ' kg', 742, 34, big, '#ffffff');
   label('Worth ' + dayWorth(G) + 'c', 946, 34, big, '#ffd98a');
   label('🪙 ' + G.coins, 1078, 34, big, '#ffe9a8');
 

@@ -153,8 +153,9 @@ function drawWaterColumn(G) {
     ctx.fillStyle = 'rgba(6,16,34,0.45)';
     const label = z.name + '  ' + z.d0 + '–' + z.d1 + 'm';
     const tw = ctx.measureText(label).width;
-    ctx.beginPath(); ctx.roundRect(14, z.y0 + 8, tw + 18, 24, 7); ctx.fill();
-    ctx.fillStyle = z.label; ctx.fillText(label, 23, z.y0 + 20.5);
+    const ly = z.y0 + (i === 0 ? 42 : 8); /* shallows label sits below the hull */
+    ctx.beginPath(); ctx.roundRect(14, ly, tw + 18, 24, 7); ctx.fill();
+    ctx.fillStyle = z.label; ctx.fillText(label, 23, ly + 12.5);
   }
   /* surface chop */
   const chop = FRONTS[G.front].id === 'squall' ? 7 : FRONTS[G.front].id === 'breeze' ? 4 : 2;
@@ -200,9 +201,12 @@ function drawSonar(G) {
       ctx.fillStyle = 'rgba(255,120,90,' + f.blip + ')';
       ctx.fillText('⚠ HUGE BLIP — OLD EMBERJAW', f.x, f.y - 52);
     } else if (G.gear.sonar >= 1 && f.blip > 0.45) {
-      ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.font = '700 12.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+      const nw = ctx.measureText(f.sp.name).width;
+      ctx.fillStyle = 'rgba(4,18,26,' + (f.blip * 0.72) + ')';
+      ctx.beginPath(); ctx.roundRect(f.x - nw / 2 - 7, f.y - r - 24, nw + 14, 19, 6); ctx.fill();
       ctx.fillStyle = 'rgba(200,255,235,' + f.blip + ')';
-      ctx.fillText(f.sp.name, f.x, f.y - r - 12);
+      ctx.fillText(f.sp.name, f.x, f.y - r - 14);
     }
   }
 }
@@ -308,9 +312,19 @@ function confetti(G, x, y, n) {
 }
 /* the frenzy zone boils gold: shimmer band, rising sparkle, a timer
    written on the water so the decision — chase it? — reads at a glance */
-function drawFrenzy(G) {
+function drawFrenzy(G, labelOnly) {
   if (G.frenzy < 0) return;
   const z = ZONES[G.frenzy];
+  if (labelOnly) { /* second pass: the timer pill rides above the fish */
+    ctx.font = '900 19px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = '🐠 FRENZY ' + Math.ceil(G.frenzyT) + 's — bites fast · +50% value';
+    const tw = ctx.measureText(label).width, cx = Math.min(W / 2, 980 - tw / 2 - 24);
+    ctx.fillStyle = 'rgba(60,36,4,0.88)';
+    ctx.beginPath(); ctx.roundRect(cx - tw / 2 - 16, z.y0 + 10, tw + 32, 32, 9); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,217,138,0.9)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#ffd98a'; ctx.fillText(label, cx, z.y0 + 27);
+    return;
+  }
   const pulse = 0.10 + 0.05 * Math.sin(G.t * 6);
   ctx.fillStyle = 'rgba(255,196,80,' + pulse + ')';
   ctx.fillRect(0, z.y0, W, z.y1 - z.y0);
@@ -324,12 +338,7 @@ function drawFrenzy(G) {
     ctx.fillStyle = 'rgba(255,236,180,' + (0.35 + 0.3 * Math.sin(G.t * 7 + i)) + ')';
     ctx.beginPath(); ctx.arc(x, y, 2.6, 0, TAU); ctx.fill();
   }
-  ctx.font = '900 19px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const label = '🐠 FRENZY ' + Math.ceil(G.frenzyT) + 's — bites fast · +50% value';
-  const tw = ctx.measureText(label).width;
-  ctx.fillStyle = 'rgba(60,36,4,0.78)';
-  ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2 - 16, z.y0 + 10, tw + 32, 32, 9); ctx.fill();
-  ctx.fillStyle = '#ffd98a'; ctx.fillText(label, W / 2, z.y0 + 27);
+  /* timer pill drawn in the labelOnly pass, above the fish layer */
 }
 function updateParticles(G, dt) {
   for (const p of G.particles) {

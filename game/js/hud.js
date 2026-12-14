@@ -65,7 +65,7 @@ function drawTopBar(G) {
 }
 function drawMiniLedger(G) {
   /* the log, pinned to the water: last catches with their price */
-  const x = 1000, y = 70, w = 240;
+  const x = 980, y = 70, w = 262;
   const rows = G.log.slice(-4).reverse();
   const h = 40 + Math.max(1, rows.length) * 27 + 30;
   panel(x, y, w, h, 12, 'rgba(8,14,34,0.72)');
@@ -82,8 +82,8 @@ function drawMiniLedger(G) {
     const ry = y + 50 + i * 27;
     ctx.fillStyle = css(c.sp.body);
     ctx.beginPath(); ctx.arc(x + 20, ry, 6, 0, TAU); ctx.fill();
-    ctx.font = '700 14px system-ui, sans-serif'; ctx.fillStyle = '#eef4fc';
-    ctx.fillText(c.sp.name, x + 34, ry, 112);
+    ctx.font = '700 13.5px system-ui, sans-serif'; ctx.fillStyle = '#eef4fc';
+    ctx.fillText(c.sp.name, x + 34, ry, 132);
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffd98a';
     ctx.fillText(c.kg.toFixed(1) + 'kg · ' + c.value + 'c', x + w - 14, ry);
     ctx.textAlign = 'left';
@@ -98,7 +98,7 @@ function drawMiniLedger(G) {
 function drawContracts(G) {
   /* the market board: three live orders under the ledger. Each one
      says exactly what to catch next and what the bell will pay. */
-  const x = 1000, w = 240;
+  const x = 980, w = 262;
   const ledgerH = 40 + Math.max(1, Math.min(4, G.log.length)) * 27 + 30;
   const y = 70 + ledgerH + 10, h = 44 + G.contracts.length * 56 + 8;
   panel(x, y, w, h, 12, 'rgba(26,18,6,0.80)');

@@ -1,4 +1,7 @@
-// Lantern Tide: The Market Bell — make.fun entry program (Node 22, stdlib only).
+// Lantern Tide: The Market Bell (v3, legibility cut) — make.fun entry
+// program (Node 22, stdlib only). v3 hinge vs v2's Sonar Depths: live
+// market contracts + feeding frenzies decide what to catch next, and
+// every price, zone and timer reads at screenshot size.
 //
 // The game itself is the static site under game/ (index.html plus one-job
 // scripts under game/js/, canvas + WebAudio, no network, no build step).

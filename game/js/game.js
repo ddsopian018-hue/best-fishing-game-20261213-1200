@@ -545,6 +545,7 @@ function draw() {
   drawBoat(G);
   drawWeather(G);
   drawParticles(G);
+  drawFrenzy(G, true); /* frenzy timer pill above fish, below HUD panels */
   ctx.restore();
   drawTopBar(G);
   drawMiniLedger(G);

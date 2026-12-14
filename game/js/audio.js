@@ -61,6 +61,10 @@ const sfx = {
   thunder()  { noiseBurst(1.6, 90, 0.5, 'lowpass'); tone(48, 1.4, 'sine', 0.3, 32); },
   boss()     { [98, 98, 147, 196].forEach((f, i) => tone(f, 0.7, 'sawtooth', 0.13, f * 0.94, i * 0.22)); },
   deny()     { tone(220, 0.16, 'square', 0.08, 185); },
+  bell()     { [1319, 1319, 1760].forEach((f, i) => tone(f, 0.55, 'sine', 0.16, f * 0.99, i * 0.16));
+               tone(2637, 0.7, 'sine', 0.05, 2600, 0.32); },
+  frenzy()   { [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.18, 'triangle', 0.13, null, i * 0.06));
+               noiseBurst(0.5, 900, 0.12, 'bandpass'); },
 };
 function audioWeather(frontId) {
   if (waveGain) waveGain.gain.value = frontId === 'squall' ? 0.22 : frontId === 'breeze' ? 0.15 : 0.10;

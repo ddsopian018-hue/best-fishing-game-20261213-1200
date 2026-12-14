@@ -1,4 +1,4 @@
-// Lantern Tide: Sonar Depths — make.fun entry program (Node 22, stdlib only).
+// Lantern Tide: The Market Bell — make.fun entry program (Node 22, stdlib only).
 //
 // The game itself is the static site under game/ (index.html plus one-job
 // scripts under game/js/, canvas + WebAudio, no network, no build step).
@@ -43,7 +43,7 @@ try {
   const shots = existsSync(join(here, 'screenshots'))
     ? ' with its screenshots'
     : ' (warning: no screenshots/ beside main.ts)';
-  console.log('Lantern Tide: Sonar Depths: game/' + shots + ' and dossier.json (' + dossier.length + ' bytes) written to ' + out);
+  console.log('Lantern Tide: The Market Bell: game/' + shots + ' and dossier.json (' + dossier.length + ' bytes) written to ' + out);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error('main.ts: no dossier.json written: ' + err.message);

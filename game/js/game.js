@@ -1,10 +1,12 @@
 'use strict';
 /* ============================================================
-   game.js — the state machine. Cast to a spot, sink the lure
+   game.js — the state machine. Charge the cast, sink the lure
    into a zone, jiggle it alive, read the bite flash, then fight:
    reel while it rests, let go while it surges, and never let
-   strain touch red. Weather fronts and the day clock keep
-   rewriting what the water is worth.
+   strain touch red. Weather fronts, feeding frenzies and the
+   market bell keep rewriting what the water is worth: three
+   live contracts always say what to catch next, and the species
+   album remembers every fish you have ever landed.
    ============================================================ */
 let G = null;
 function newGame() {
@@ -21,7 +23,75 @@ function newGame() {
     msg: '', msgT: 0, shake: 0, lightning: 0, thunderIn: 6,
     keys: {}, mouse: { x: 760, y: 300, down: false },
     ui: {}, rodTipNow: { x: ROD_TIP.x, y: ROD_TIP.y }, bossSeen: false,
+    /* v3 Market Bell: contracts, frenzy, album, charge cast, juice */
+    contracts: [], contractsDone: 0, album: {}, albumNew: false,
+    frenzy: -1, frenzyT: 0, frenzyIn: 26,
+    charge: 0, chargeDir: 1, castPower: 0.5, splashdown: false,
+    floaters: [], slowmo: 0, casts: 0,
   };
+}
+/* ---------- market contracts: the bell says what to catch ---------- */
+const TIER_RANK = { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4, LEGEND: 5 };
+function makeContract(slot) {
+  /* slot 0 opens easy so the first minutes pay; later slots roll free */
+  const roll = slot === 0 && G.contractsDone === 0 ? 0.1 : rnd();
+  if (roll < 0.34) {
+    const pool = SPECIES.filter(s => !s.boss && s.zone <= 2);
+    const sp = slot === 0 && G.contractsDone === 0 ? SPECIES[0] : pick(pool);
+    const n = sp.zone === 0 ? 2 : 2;
+    return { kind: 'species', sp: sp.name, need: n, got: 0,
+      text: n + '× ' + sp.name, sub: ZONES[sp.zone].name.toLowerCase(),
+      reward: Math.round(sp.val * n * 1.9) + 20 };
+  }
+  if (roll < 0.58) {
+    const z = ri(1, 3), n = 3;
+    return { kind: 'zone', zone: z, need: n, got: 0,
+      text: n + ' fish from the ' + ZONES[z].name.split(' ')[1].toLowerCase() + ' water',
+      sub: ZONES[z].name.toLowerCase(), reward: [0, 90, 170, 320][z] };
+  }
+  if (roll < 0.78) {
+    const tier = pick(['Rare', 'Rare', 'Epic']), n = tier === 'Epic' ? 1 : 2;
+    return { kind: 'tier', tier, need: n, got: 0,
+      text: n + '× ' + tier + ' or better', sub: 'any zone, any bait',
+      reward: tier === 'Epic' ? 260 : 180 };
+  }
+  if (roll < 0.9) {
+    const kg = pick([5, 7, 9]);
+    return { kind: 'weight', kg, need: 1, got: 0,
+      text: 'one fish over ' + kg + ' kg', sub: 'deep water, brave line',
+      reward: kg * 34 };
+  }
+  return { kind: 'combo', need: 1, got: 0,
+    text: 'land a fish on combo ×3', sub: 'perfect hooks, back to back',
+    reward: 220 };
+}
+function contractHit(c, entry) {
+  if (c.kind === 'species') return entry.sp.name === c.sp;
+  if (c.kind === 'zone') return entry.sp.zone === c.zone;
+  if (c.kind === 'tier') return TIER_RANK[entry.sp.tier] >= TIER_RANK[c.tier];
+  if (c.kind === 'weight') return entry.kg >= c.kg;
+  if (c.kind === 'combo') return G.combo >= 3;
+  return false;
+}
+function floater(x, y, text, color, big) {
+  G.floaters.push({ x, y, text, color: color || '#ffd98a', big: !!big, t: 0, life: 1.9 });
+  if (G.floaters.length > 8) G.floaters.shift();
+}
+function checkContracts(entry) {
+  G.contracts.forEach((c, i) => {
+    if (!contractHit(c, entry)) return;
+    c.got++;
+    if (c.got >= c.need) {
+      G.coins += c.reward; G.contractsDone++;
+      banner('🔔 CONTRACT FILLED  +' + c.reward + 'c', '#7be495', true);
+      floater(W - 130, 300, '+' + c.reward + 'c', '#7be495', true);
+      coinBurst(G, W - 130, 320, 30); confetti(G, W - 130, 300, 26);
+      sfx.bell();
+      G.contracts[i] = makeContract(1);
+    } else {
+      say('Contract: ' + c.text + ' — ' + c.got + '/' + c.need + ' done.');
+    }
+  });
 }
 function banner(text, color, big) {
   G.banners.push({ text, color: color || '#ffd98a', big: !!big, t: 0, life: big ? 3.2 : 2.4 });
@@ -82,14 +152,23 @@ function biteInterval() {
   base /= FRONTS[G.front].bite;
   base /= 1 + G.attract * 0.9;
   if (zone === 3) base /= 1 + G.gear.lantern * 0.45;
+  if (G.frenzy === zone) base /= 2.6;      /* the frenzy is a dinner bell */
+  if (G.splashdown) base *= 0.45;          /* a golden landing wakes them */
+  if (G.castPower > 0.95) base *= 1.6;     /* an overcharged cast scares them */
+  if (G.casts <= 1) base = Math.min(base, 2.4); /* first cast: something circles */
   return base * rr(0.65, 1.35);
 }
-function startCast() {
+function startCast(power) {
   const maxX = 980 + G.gear.rod * 44;
-  G.lure.tx = clamp(G.mouse.x, 470, Math.min(1180, maxX));
-  G.state = 'cast'; G.stateT = 0; G.castT = 0;
+  const aim = clamp(G.mouse.x, 470, Math.min(1180, maxX));
+  G.castPower = power === undefined ? 0.5 : power;
+  G.splashdown = G.castPower >= 0.62 && G.castPower <= 0.82;
+  /* weak charge falls short of the ring; full charge overshoots it */
+  G.lure.tx = clamp(aim + (G.castPower - 0.5) * 340, 470, Math.min(1180, maxX));
+  G.state = 'cast'; G.stateT = 0; G.castT = 0; G.casts++;
   G.lure.x = G.rodTipNow.x; G.lure.y = G.rodTipNow.y;
   sfx.cast();
+  if (G.casts === 1) banner('🎣 FIRST CAST — something is already circling…', '#bfeef2');
 }
 function hookFish(perfect) {
   const sp = G.biteFish.sp, kg = rollKg(sp);
@@ -98,11 +177,14 @@ function hookFish(perfect) {
     stamina: 1, strain: 0.15, surging: false, surgeT: 0,
     nextSurge: rr(1.6, 3.2) / sp.fight, dist: Math.hypot(G.lure.x - BOAT_X, G.lure.y - SURF),
     phase: rr(0, TAU), enraged: 0, perfect,
+    frenzyZone: G.frenzy === zoneAtY(G.lure.y),
   };
   G.state = 'fight'; G.stateT = 0;
   if (perfect) {
     G.combo++;
+    G.slowmo = 0.38;                       /* hit-stop: feel the hook set */
     banner(G.combo >= 2 ? 'PERFECT HOOK! COMBO ×' + G.combo : 'PERFECT HOOK!', '#ffb347', G.combo >= 3);
+    confetti(G, G.lure.x, G.lure.y - 30, 14);
     sfx.perfect();
   } else { banner('HOOKED — ' + sp.name + '!', '#bfeef2'); sfx.hook(); }
   if (sp.boss) { banner('⚠ OLD EMBERJAW IS ON THE LINE ⚠', '#ff8a66', true); sfx.boss(); G.shake = 9; }
@@ -112,16 +194,28 @@ function landFish() {
   const h = G.hooked;
   const base = fishValue(h.sp, h.kg);
   const comboBonus = G.combo >= 2 ? Math.round(base * 0.18 * (G.combo - 1)) : 0;
-  const entry = { sp: h.sp, kg: h.kg, value: base + comboBonus, comboBonus };
+  const frenzyBonus = h.frenzyZone ? Math.round(base * 0.5) : 0;
+  const entry = { sp: h.sp, kg: h.kg, value: base + comboBonus + frenzyBonus, comboBonus, frenzyBonus };
   G.creel.push(entry); G.log.push(entry); G.lastCatch = entry;
   G.caught++; G.totalKg += h.kg;
+  /* the album: a new species is a small ceremony, and it pays */
+  G.albumNew = !G.album[h.sp.name];
+  if (!G.album[h.sp.name] || h.kg > G.album[h.sp.name]) G.album[h.sp.name] = h.kg;
+  if (G.albumNew) {
+    G.coins += 25;
+    banner('✦ NEW SPECIES — ' + h.sp.name + '  (' + Object.keys(G.album).length + '/14 in the album, +25c)', '#ffd98a');
+  }
   G.ambient = G.ambient.filter(f => !f.sp.boss || h.sp.boss === false);
   if (h.sp.boss) G.ambient = G.ambient.filter(f => !f.sp.boss);
   G.state = 'landed'; G.stateT = 0; G.hooked = null;
   splash(G, BOAT_X + 130, SURF, 42, 1.7); coinBurst(G, BOAT_X + 130, SURF - 60, h.sp.boss ? 46 : 20);
+  if (TIER_RANK[h.sp.tier] >= 2 || G.albumNew) confetti(G, BOAT_X + 130, SURF - 90, h.sp.boss ? 60 : 30);
+  floater(BOAT_X + 130, SURF - 64, '+' + entry.value + 'c' + (frenzyBonus ? '  (frenzy +' + frenzyBonus + ')' : ''),
+    frenzyBonus ? '#ffb347' : '#ffd98a', entry.value >= 150);
   G.shake = h.sp.boss ? 12 : 5;
   sfx.land();
   if (G.totalKg >= G.goalKg && G.totalKg - h.kg < G.goalKg) banner('🎯 ' + G.goalKg + ' kg GOAL BEATEN!', '#7be495', true);
+  checkContracts(entry);
 }
 function loseFish(why) {
   const h = G.hooked;
@@ -141,18 +235,34 @@ function craftBait() {
   say('Chopped ' + c.sp.name + ' into ' + BAITS[tier].name + ' (×' + G.baitCount[tier] + ').');
   sfx.craft();
 }
+function startDay() {
+  G = newGame(); spawnAmbient();
+  G.contracts = [makeContract(0), makeContract(1), makeContract(2)];
+  G.state = 'ready';
+}
 function pressAction() {
   audioInit();
   if (G.help) { G.help = false; return; }
   if (G.panel) return;
-  if (G.state === 'title') { G.state = 'ready'; say('Aim with the mouse, SPACE to cast. Deeper zones pay more.'); return; }
-  if (G.state === 'over') { const keep = G; G = newGame(); spawnAmbient(); G.state = 'ready'; return; }
-  if (G.state === 'ready') startCast();
+  if (G.state === 'title') {
+    G.state = 'ready';
+    banner('🔔 THE MARKET BELL — three contracts on the board (right)', '#ffd98a');
+    say('Hold SPACE to charge the cast, release in the gold for a SPLASHDOWN.');
+    return;
+  }
+  if (G.state === 'over') { startDay(); return; }
+  if (G.state === 'ready') {           /* hold to charge, release to loose */
+    G.state = 'charge'; G.stateT = 0; G.charge = 0.35; G.chargeDir = 1;
+  }
   else if (G.state === 'landed') { G.state = 'ready'; G.stateT = 0; }
   else if (G.state === 'bite') {
     const frac = G.biteT / G.biteWindow;         /* ring closes 0 -> 1 */
     hookFish(frac > 0.42 && frac < 0.72);        /* dead-centre green band */
   }
+}
+function releaseCast() {
+  if (G.state !== 'charge') return;
+  startCast(G.charge);
 }
 function update(dt) {
   G.t += dt; G.stateT += dt;
@@ -161,12 +271,16 @@ function update(dt) {
   G.banners = G.banners.filter(b => b.t < b.life);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
   if (G.lightning > 0) G.lightning = Math.max(0, G.lightning - dt * 3.2);
+  for (const f of G.floaters) { f.t += dt; f.y -= 44 * dt; }
+  G.floaters = G.floaters.filter(f => f.t < f.life);
   updateParticles(G, dt);
   /* ambient fish cruise their home zone */
   for (const f of G.ambient) {
-    f.x += f.dir * f.speed * dt;
+    const frenzied = G.frenzy === f.sp.zone;
+    f.x += f.dir * f.speed * (frenzied ? 2.3 : 1) * dt;
     if (f.x > 1230) f.dir = -1; if (f.x < 130) f.dir = 1;
-    f.blip = Math.max(0, f.blip - dt * 0.32);
+    f.blip = Math.max(frenzied ? 0.75 : 0, f.blip - dt * 0.32);
+    if (frenzied && rnd() < dt * 2.2) bubbles(G, f.x, f.y, 2);
   }
   /* sonar pings paint the blips */
   G.pingT -= dt;
@@ -198,16 +312,42 @@ function update(dt) {
       G.thunderIn -= dt;
       if (G.thunderIn <= 0) { G.thunderIn = rr(5, 11); G.lightning = 1; sfx.thunder(); }
     }
+    /* feeding frenzies: one zone boils for 22s — chase it or keep
+       working the contracts; fish there bite fast and pay +50% */
+    if (G.frenzy >= 0) {
+      G.frenzyT -= dt;
+      if (G.frenzyT <= 0) { G.frenzy = -1; G.frenzyIn = rr(42, 64); say('The frenzy cools. The column breathes again.'); }
+    } else {
+      G.frenzyIn -= dt;
+      if (G.frenzyIn <= 0) {
+        G.frenzy = ri(0, 3); G.frenzyT = 22;
+        banner('🐠 FEEDING FRENZY — ' + ZONES[G.frenzy].name + '! bites fast, +50% value', '#ffb347', true);
+        sfx.frenzy();
+        for (const f of G.ambient) if (f.sp.zone === G.frenzy) f.blip = 1;
+      }
+    }
   }
   const k = G.keys;
-  if (G.state === 'cast') {
+  if (G.state === 'charge') {
+    G.charge += G.chargeDir * dt * 1.15;
+    if (G.charge >= 1) { G.charge = 1; G.chargeDir = -1; }
+    if (G.charge <= 0.05) { G.charge = 0.05; G.chargeDir = 1; }
+  } else if (G.state === 'cast') {
     G.castT += dt / 0.72;
     const t = Math.min(1, G.castT);
     G.lure.x = lerp(G.rodTipNow.x, G.lure.tx, t);
     G.lure.y = lerp(G.rodTipNow.y, SURF + 6, t) - Math.sin(t * Math.PI) * 130;
     if (t >= 1) {
-      G.state = 'wait'; G.stateT = 0; G.attract = 0; G.biteIn = biteInterval();
-      splash(G, G.lure.x, SURF, 18, 1); sfx.splash(false);
+      G.state = 'wait'; G.stateT = 0;
+      G.attract = G.splashdown ? 0.85 : 0;
+      G.biteIn = biteInterval();
+      splash(G, G.lure.x, SURF, G.splashdown ? 40 : 18, G.splashdown ? 1.7 : 1);
+      sfx.splash(G.splashdown);
+      if (G.splashdown) {
+        banner('💦 SPLASHDOWN! The zone wakes up — bite coming fast', '#7be495');
+        confetti(G, G.lure.x, SURF - 40, 16);
+      } else if (G.castPower > 0.95) say('Overcharged — that splash scared the water quiet.');
+      G.splashdown = false;
       if (G.bait > 0) {
         if (G.baitCount[G.bait] > 0) G.baitCount[G.bait]--;
         if (G.baitCount[G.bait] <= 0) { say('Out of ' + BAITS[G.bait].name + ' — back to crumb. Craft more with B.'); G.bait = 0; }
@@ -346,16 +486,23 @@ function drawLineAndLure() {
       ctx.fillText(BAITS[G.bait].name + ' · ' + depthAtY(G.lure.y).toFixed(0) + 'm', jigX, jigY - 30);
     }
   }
-  if (G.state === 'ready') {
-    /* the landing ring: where the cast will splash */
+  if (G.state === 'ready' || G.state === 'charge') {
+    /* the landing ring: where the cast will splash; while charging it
+       slides with the power, gold when the splashdown band is live */
     const maxX = Math.min(1180, 980 + G.gear.rod * 44);
-    const tx = clamp(G.mouse.x, 470, maxX);
-    ctx.strokeStyle = 'rgba(255,217,138,0.9)'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.ellipse(tx, SURF + 4, 44 + Math.sin(G.t * 5) * 5, 11, 0, 0, TAU); ctx.stroke();
+    const aim = clamp(G.mouse.x, 470, maxX);
+    const tx = G.state === 'charge'
+      ? clamp(aim + (G.charge - 0.5) * 340, 470, maxX) : aim;
+    const gold = G.state === 'charge' && G.charge >= 0.62 && G.charge <= 0.82;
+    ctx.strokeStyle = gold ? '#7be495' : 'rgba(255,217,138,0.9)';
+    ctx.lineWidth = gold ? 4 : 2.5; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.ellipse(tx, SURF + 4, (gold ? 56 : 44) + Math.sin(G.t * 5) * 5, 11, 0, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
     ctx.font = '800 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd98a';
-    ctx.fillText('cast here — deeper water to the right →', tx, SURF - 24);
+    ctx.fillStyle = gold ? '#7be495' : '#ffd98a';
+    ctx.fillText(G.state === 'charge'
+      ? (gold ? 'RELEASE — SPLASHDOWN!' : 'release in the gold band…')
+      : 'hold to charge — deeper water to the right →', tx, SURF - 24);
   }
   if (G.state === 'bite' && G.biteFish) {
     /* the bite flash + shrinking hook ring with its green band */
@@ -376,6 +523,7 @@ function draw() {
   if (G.shake > 0) ctx.translate(rr(-G.shake, G.shake) * 0.5, rr(-G.shake, G.shake) * 0.5);
   drawSky(G);
   drawWaterColumn(G);
+  drawFrenzy(G);
   drawSonar(G);
   /* ambient fish: dimmer with depth, lit by sonar and lantern */
   for (const f of G.ambient) {
@@ -400,11 +548,15 @@ function draw() {
   ctx.restore();
   drawTopBar(G);
   drawMiniLedger(G);
+  drawContracts(G);
   drawDepthMeter(G);
+  if (G.state === 'charge') drawPowerMeter(G);
   if (G.state === 'fight' && G.hooked) drawFightBars(G);
+  drawFloaters(G);
   drawBanners(G);
   if (G.state === 'landed') drawCatchCard(G);
   if (G.panel === 'stall') drawStall(G);
+  if (G.panel === 'album') drawAlbum(G);
   if (G.help) drawHelp(G);
   if (G.state === 'title') drawTitle(G);
   if (G.state === 'over') drawDayEnd(G);
@@ -421,19 +573,23 @@ window.addEventListener('keydown', e => {
   G.keys[e.code] = true;
   audioInit();
   if (e.code === 'Space') pressAction();
-  else if (e.code === 'KeyL') { G.panel = G.panel ? null : 'stall'; }
+  else if (e.code === 'KeyL') { G.panel = G.panel === 'stall' ? null : 'stall'; }
+  else if (e.code === 'KeyC') { G.panel = G.panel === 'album' ? null : 'album'; }
   else if (e.code === 'Escape') { G.panel = null; G.help = false; }
   else if (e.code === 'KeyH') G.help = !G.help;
   else if (e.code === 'KeyP') G.paused = !G.paused;
   else if (e.code === 'KeyB') craftBait();
-  else if (e.code === 'KeyR') { G = newGame(); spawnAmbient(); G.state = 'ready'; say('A new day on the column.'); }
+  else if (e.code === 'KeyR') { startDay(); say('A new day on the column. The bell rings fresh contracts.'); }
   else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
     const tier = Number(e.code.slice(-1)) - 1;
     if (tier === 0 || G.baitCount[tier] > 0) { G.bait = tier; say(BAITS[tier].name + ' on the hook — ' + BAITS[tier].note + '.'); }
     else { say('No ' + BAITS[tier].name + ' — craft it with B from a catch.'); sfx.deny(); }
   }
 });
-window.addEventListener('keyup', e => { G.keys[e.code] = false; });
+window.addEventListener('keyup', e => {
+  G.keys[e.code] = false;
+  if (e.code === 'Space') releaseCast();
+});
 function canvasPos(e) {
   const r = cv.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
@@ -442,6 +598,7 @@ cv.addEventListener('mousemove', e => { const p = canvasPos(e); G.mouse.x = p.x;
 cv.addEventListener('mousedown', e => {
   const p = canvasPos(e); G.mouse.x = p.x; G.mouse.y = p.y; G.mouse.down = true;
   audioInit();
+  if (G.panel === 'album') { G.panel = null; return; }
   if (G.panel === 'stall') {
     const inBox = b => b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
     if (inBox(G.ui.sell) && G.creel.length) {
@@ -460,16 +617,18 @@ cv.addEventListener('mousedown', e => {
   }
   pressAction();
 });
-window.addEventListener('mouseup', () => { G.mouse.down = false; });
+window.addEventListener('mouseup', () => { G.mouse.down = false; releaseCast(); });
 cv.addEventListener('touchstart', e => { e.preventDefault(); const p = canvasPos(e.touches[0]); G.mouse.x = p.x; G.mouse.down = true; pressAction(); }, { passive: false });
-cv.addEventListener('touchend', e => { e.preventDefault(); G.mouse.down = false; }, { passive: false });
+cv.addEventListener('touchend', e => { e.preventDefault(); G.mouse.down = false; releaseCast(); }, { passive: false });
 
 G = newGame();
 spawnAmbient();
+G.contracts = [makeContract(0), makeContract(1), makeContract(2)];
 let lastTs = 0;
 function frame(ts) {
-  const dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
+  let dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
   lastTs = ts;
+  if (G.slowmo > 0) { G.slowmo -= dt; dt *= 0.22; }  /* perfect-hook hit-stop */
   update(dt);
   draw();
   requestAnimationFrame(frame);

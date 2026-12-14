@@ -3,8 +3,10 @@
    hud.js — what the day is worth, always on screen. The top
    bar counts the catch, weighs the creel and prices it; the
    mini-ledger at the right writes every fish down as it lands;
-   the stall panel sells the creel and the four kinds of edge.
-   A screenshot should never have to ask what anything scored.
+   under it the market board rings three live contracts; the
+   album (C) remembers all fourteen species; the stall panel
+   sells the creel and the four kinds of edge. A screenshot
+   should never have to ask what to catch next, or what it paid.
    ============================================================ */
 function panel(x, y, w, h, r, fill) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r || 12);
@@ -21,7 +23,7 @@ function drawTopBar(G) {
   ctx.font = '800 21px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
   ctx.fillText('⚓ LANTERN TIDE', 24, 34);
   ctx.font = '700 13px system-ui, sans-serif'; ctx.fillStyle = '#9fc4e8';
-  ctx.fillText('SONAR DEPTHS', 24, 52 - 4);
+  ctx.fillText('MARKET BELL · album ' + Object.keys(G.album).length + '/14 (C)', 24, 52 - 4);
   /* day clock: a sun sliding to lantern-dark */
   const cx = 238, cw = 168;
   ctx.fillStyle = 'rgba(255,255,255,0.14)';
@@ -81,7 +83,7 @@ function drawMiniLedger(G) {
     ctx.fillStyle = css(c.sp.body);
     ctx.beginPath(); ctx.arc(x + 20, ry, 6, 0, TAU); ctx.fill();
     ctx.font = '700 14px system-ui, sans-serif'; ctx.fillStyle = '#eef4fc';
-    ctx.fillText(c.sp.name, x + 34, ry);
+    ctx.fillText(c.sp.name, x + 34, ry, 112);
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffd98a';
     ctx.fillText(c.kg.toFixed(1) + 'kg · ' + c.value + 'c', x + w - 14, ry);
     ctx.textAlign = 'left';
@@ -92,6 +94,96 @@ function drawMiniLedger(G) {
   ctx.fillText('Creel sells for', x + 14, y + h - 15);
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffd98a';
   ctx.fillText(creelValue(G) + 'c', x + w - 14, y + h - 15); ctx.textAlign = 'left';
+}
+function drawContracts(G) {
+  /* the market board: three live orders under the ledger. Each one
+     says exactly what to catch next and what the bell will pay. */
+  const x = 1000, w = 240;
+  const ledgerH = 40 + Math.max(1, Math.min(4, G.log.length)) * 27 + 30;
+  const y = 70 + ledgerH + 10, h = 44 + G.contracts.length * 56 + 8;
+  panel(x, y, w, h, 12, 'rgba(26,18,6,0.80)');
+  ctx.strokeStyle = 'rgba(255,201,92,0.55)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = '800 15px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
+  ctx.fillText('🔔 MARKET BOARD', x + 14, y + 20);
+  ctx.font = '700 13px system-ui, sans-serif'; ctx.fillStyle = '#c8a86a'; ctx.textAlign = 'right';
+  ctx.fillText(G.contractsDone + ' filled', x + w - 14, y + 20); ctx.textAlign = 'left';
+  G.contracts.forEach((c, i) => {
+    const ry = y + 44 + i * 56;
+    ctx.fillStyle = 'rgba(255,217,138,0.10)';
+    ctx.beginPath(); ctx.roundRect(x + 10, ry, w - 20, 48, 8); ctx.fill();
+    ctx.font = '800 14.5px system-ui, sans-serif'; ctx.fillStyle = '#fff3d0';
+    ctx.fillText(c.text, x + 20, ry + 15);
+    ctx.font = '600 12.5px system-ui, sans-serif'; ctx.fillStyle = '#c8b490';
+    ctx.fillText(c.sub, x + 20, ry + 34);
+    /* progress pips + the price of finishing */
+    for (let p = 0; p < c.need; p++) {
+      ctx.fillStyle = p < c.got ? '#7be495' : 'rgba(255,255,255,0.22)';
+      ctx.beginPath(); ctx.arc(x + w - 78 + p * 15, ry + 34, 5, 0, TAU); ctx.fill();
+    }
+    ctx.textAlign = 'right'; ctx.font = '900 16px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
+    ctx.fillText('+' + c.reward + 'c', x + w - 20, ry + 15); ctx.textAlign = 'left';
+  });
+}
+function drawAlbum(G) {
+  /* fourteen silhouettes waiting to become fish; best weight kept */
+  const x = 166, y = 84, w = 948, h = 552;
+  ctx.fillStyle = 'rgba(4,8,24,0.55)'; ctx.fillRect(0, 0, W, H);
+  panel(x, y, w, h, 18, 'rgba(12,18,44,0.97)');
+  const got = Object.keys(G.album).length;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = '900 30px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
+  ctx.fillText('📖 SPECIES ALBUM — ' + got + ' / 14', x + 28, y + 38);
+  ctx.font = '700 16px system-ui, sans-serif'; ctx.fillStyle = '#9fc4e8';
+  ctx.fillText('Every species lives in one zone. A first catch pays +25c. Click or C to close.', x + 28, y + 68);
+  SPECIES.forEach((sp, i) => {
+    const col = i % 4, row = Math.floor(i / 4);
+    const cx = x + 28 + col * 228, cy = y + 92 + row * 112;
+    const have = G.album[sp.name];
+    panel(cx, cy, 214, 100, 11, have ? 'rgba(24,44,84,0.95)' : 'rgba(14,20,42,0.9)');
+    if (have) drawFish(sp, cx + 107, cy + 38, 1, G.t, { scale: Math.min(0.62, 150 / sp.len) });
+    else drawSilhouette(sp, cx + 107, cy + 38, 1, G.t, 0.55);
+    ctx.textAlign = 'center';
+    ctx.font = '800 14.5px system-ui, sans-serif';
+    ctx.fillStyle = have ? '#ffffff' : '#5f7594';
+    ctx.fillText(have ? sp.name : '? ? ?', cx + 107, cy + 72);
+    ctx.font = '600 12.5px system-ui, sans-serif'; ctx.fillStyle = '#9fc4e8';
+    ctx.fillText(sp.tier + ' · ' + ZONES[sp.zone].name.toLowerCase() +
+      (have ? ' · best ' + have.toFixed(1) + 'kg' : ''), cx + 107, cy + 89);
+    ctx.textAlign = 'left';
+  });
+}
+function drawPowerMeter(G) {
+  /* the charge bar: gold band = splashdown, red tip = scared water */
+  const x = W / 2 - 230, y = H - 96, w = 460, h = 26;
+  panel(x - 14, y - 34, w + 28, h + 48, 12, 'rgba(8,14,34,0.88)');
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 16px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
+  ctx.fillText('CAST POWER — release in the gold for a SPLASHDOWN', W / 2, y - 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(123,228,149,0.55)';
+  ctx.fillRect(x + w * 0.62, y, w * 0.20, h);
+  ctx.fillStyle = 'rgba(255,83,71,0.55)';
+  ctx.fillRect(x + w * 0.95, y, w * 0.05, h);
+  const gold = G.charge >= 0.62 && G.charge <= 0.82;
+  ctx.fillStyle = gold ? '#7be495' : G.charge > 0.95 ? '#ff5347' : '#ffb347';
+  ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * G.charge), h, 7); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + w * G.charge - 2, y - 4, 4, h + 8);
+}
+function drawFloaters(G) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of G.floaters) {
+    const a = clamp(1 - f.t / f.life, 0, 1);
+    ctx.save(); ctx.globalAlpha = Math.min(1, a * 2);
+    ctx.font = '900 ' + (f.big ? 34 : 24) + 'px system-ui, sans-serif';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(6,10,28,0.85)';
+    ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    ctx.restore();
+  }
 }
 function drawDepthMeter(G) {
   /* vertical ruler on the right edge with the lure's live depth */
@@ -168,15 +260,17 @@ function drawBanners(G) {
 }
 function drawHint(G) {
   const hints = {
-    ready: 'SPACE / CLICK — cast   ·   aim the landing ring with the mouse',
-    cast: 'release to loose the lure…',
+    ready: 'HOLD SPACE / CLICK to charge · release in the gold = SPLASHDOWN',
+    charge: 'release in the gold band — too much power scares the water!',
+    cast: 'the lure flies…',
     sink: 'W/S or ↑/↓ — set lure depth   ·   A/D jiggle to attract   ·   deeper = richer',
     wait: 'W/S — change depth   ·   jiggle to attract   ·   watch for the flash!',
     bite: 'SPACE NOW — hook it! Dead-centre ring = PERFECT + combo',
     fight: 'hold SPACE to reel · LET GO when it surges · red strain snaps the line',
-    landed: 'SPACE — cast again   ·   L — ledger stall & shop   ·   B — craft bait',
+    landed: 'SPACE — cast again   ·   L — stall   ·   C — album   ·   B — craft bait',
   };
-  const text = G.panel ? 'L / ESC — back to the water   ·   click a row to buy or sell'
+  const text = G.panel === 'album' ? 'C / ESC / click — back to the water'
+    : G.panel ? 'L / ESC — back to the water   ·   click a row to buy or sell'
     : G.help ? 'H — close help'
     : hints[G.state] || '';
   if (!text) return;
@@ -207,13 +301,23 @@ function drawCatchCard(G) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 30px system-ui, sans-serif';
   ctx.fillStyle = c.sp.boss ? '#ff8a66' : '#ffd98a';
-  ctx.fillText(c.sp.boss ? '🏆 LEGEND LANDED!' : '🎣 CAUGHT!', W / 2, y + 36);
+  ctx.fillText(c.sp.boss ? '🏆 LEGEND LANDED!' : G.albumNew ? '✦ NEW SPECIES! ✦' : '🎣 CAUGHT!', W / 2, y + 36);
+  /* fanfare rays behind the fish, turning slow */
+  ctx.save(); ctx.translate(W / 2, y + 118); ctx.rotate(G.t * 0.35);
+  ctx.fillStyle = c.sp.boss ? 'rgba(255,138,102,0.13)' : 'rgba(255,217,138,0.13)';
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(TAU / 12);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(230, -26); ctx.lineTo(230, 26); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
   drawFish(c.sp, W / 2, y + 118, 1, G.t, { scale: Math.min(1.15, 400 / c.sp.len) });
   ctx.font = '900 27px system-ui, sans-serif'; ctx.fillStyle = '#ffffff';
   ctx.fillText(c.sp.name, W / 2, y + 196);
-  ctx.font = '800 17px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
-  ctx.fillText(c.sp.tier + ' · ' + ZONES[c.sp.zone].name + ' · ' + c.kg.toFixed(1) + ' kg · ' + c.value + 'c' +
-    (c.comboBonus ? '  (combo +' + c.comboBonus + 'c)' : ''), W / 2, y + 226);
+  ctx.font = '800 16px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
+  ctx.fillText(c.sp.tier + ' · ' + c.kg.toFixed(1) + ' kg · ' + c.value + 'c' +
+    (c.comboBonus ? '  (combo +' + c.comboBonus + ')' : '') +
+    (c.frenzyBonus ? '  (frenzy +' + c.frenzyBonus + ')' : '') +
+    (G.albumNew ? '  · album ' + Object.keys(G.album).length + '/14' : ''), W / 2, y + 226);
   ctx.restore();
 }
 function drawStall(G) {
@@ -281,29 +385,32 @@ function drawStall(G) {
   ctx.fillText('Day so far: ' + G.caught + ' caught · ' + G.totalKg.toFixed(1) + ' kg · worth ' + dayWorth(G) + 'c · goal ' + G.goalKg + ' kg', gx, y + h - 42);
 }
 function drawHelp(G) {
-  const x = 286, y = 104, w = 708, h = 512;
+  const x = 286, y = 88, w = 708, h = 544;
   ctx.fillStyle = 'rgba(4,8,24,0.55)'; ctx.fillRect(0, 0, W, H);
   panel(x, y, w, h, 18, 'rgba(12,18,44,0.96)');
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.font = '900 29px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
   ctx.fillText('🎣 HOW TO FISH THE COLUMN', x + 30, y + 40);
   const lines = [
-    ['CAST', 'SPACE / click, aim the ring with the mouse. Farther = deeper water.'],
+    ['CAST', 'HOLD SPACE / click to charge, release in the gold band for a'],
+    ['', 'SPLASHDOWN (fast bite). Overcharge and you scare the water.'],
     ['SINK', 'W/S (or ↑/↓) parks the lure in a zone. Shallows pay pennies;'],
     ['', 'the Lantern Abyss pays 130–900c — if your line survives it.'],
-    ['ATTRACT', 'Jiggle with A/D. Match bait to the zone: crumb, chum, ember.'],
+    ['BELL', 'Three market contracts (right) always say what to catch next.'],
+    ['', 'Fill one and the bell pays bonus coins on the spot.'],
+    ['FRENZY', 'A zone boils gold for 22s: bites come fast, fish pay +50%.'],
+    ['', 'Chase it, or keep working the contracts — your call.'],
     ['BITE', 'A flash and a shrinking ring. SPACE inside it hooks;'],
     ['', 'dead-centre is PERFECT — combo ×2, ×3, ×4… pays bonus coins.'],
     ['FIGHT', 'Hold SPACE to reel. Fish surge on a telegraph — LET GO,'],
     ['', 'or strain maxes and the line snaps. Tired fish come up.'],
     ['WEATHER', 'Fronts roll every ~45s. Breeze wakes pike; a SQUALL drags'],
     ['', 'abyss fish up — and Old Emberjaw, 28–42 kg of legend.'],
-    ['BAIT', 'B chops your smallest catch into chum, a rare one into ember.'],
-    ['STALL', 'L sells the creel and buys rod, line, sonar, lantern.'],
-    ['DAY', 'Beat ' + G.goalKg + ' kg before lantern-dark. P pause · R restart · H help.'],
+    ['ALBUM', 'C opens the species album: 14 fish, one home zone each.'],
+    ['DAY', 'Beat ' + G.goalKg + ' kg before lantern-dark. L stall · B bait · P pause · R restart.'],
   ];
   lines.forEach((l, i) => {
-    const ry = y + 92 + i * 31;
+    const ry = y + 90 + i * 29;
     ctx.font = '900 16px system-ui, sans-serif'; ctx.fillStyle = '#ffb347';
     ctx.fillText(l[0], x + 30, ry);
     ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#e6eef8';
@@ -320,10 +427,15 @@ function drawTitle(G) {
   g.addColorStop(0, '#fff3d0'); g.addColorStop(1, '#ffb347');
   ctx.fillStyle = g; ctx.fillText('LANTERN TIDE', W / 2, 196);
   ctx.font = '800 27px system-ui, sans-serif'; ctx.fillStyle = '#bfeef2';
-  ctx.fillText('S O N A R   D E P T H S', W / 2, 248);
+  ctx.fillText('T H E   M A R K E T   B E L L', W / 2, 248);
   ctx.font = '600 20px system-ui, sans-serif'; ctx.fillStyle = '#e6eef8';
-  ctx.fillText('Four depth zones · fourteen species · weather fronts · one legend in the squall', W / 2, 292);
-  ctx.fillText('Beat ' + G.goalKg + ' kg before lantern-dark. Deeper water, richer fish, harder fights.', W / 2, 322);
+  ctx.fillText('Four depth zones · fourteen species · three live contracts · one legend in the squall', W / 2, 292);
+  ctx.fillText('Fill the market orders, chase the frenzies, complete the album — beat ' + G.goalKg + ' kg before dark.', W / 2, 322);
+  /* today's board, right on the title: the first goal is never a guess */
+  if (G.contracts.length) {
+    ctx.font = '800 17px system-ui, sans-serif'; ctx.fillStyle = '#ffd98a';
+    ctx.fillText('🔔 TODAY’S BOARD:  ' + G.contracts.map(c => c.text + ' (+' + c.reward + 'c)').join('   ·   '), W / 2, 356);
+  }
   const pulse = 1 + Math.sin(G.t * 4) * 0.04;
   ctx.save(); ctx.translate(W / 2, 392); ctx.scale(pulse, pulse);
   panel(-190, -30, 380, 60, 14, 'rgba(146,96,24,0.95)');
@@ -331,11 +443,11 @@ function drawTitle(G) {
   ctx.fillText('▶  SPACE / CLICK TO FISH', 0, 2);
   ctx.restore();
   ctx.font = '700 16px system-ui, sans-serif'; ctx.fillStyle = '#b8cfe6';
-  ctx.fillText('W/S depth · A/D jiggle · hold SPACE to reel, release on surges · L stall · B bait · H help', W / 2, 452);
+  ctx.fillText('Hold SPACE to charge the cast · W/S depth · A/D jiggle · reel, release on surges · L stall · C album · H help', W / 2, 452);
 }
 function drawDayEnd(G) {
   ctx.fillStyle = 'rgba(4,8,24,0.6)'; ctx.fillRect(0, 0, W, H);
-  const x = W / 2 - 320, y = 128, w = 640, h = 440;
+  const x = W / 2 - 320, y = 100, w = 640, h = 512;
   panel(x, y, w, h, 18, 'rgba(12,18,44,0.97)');
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 38px Georgia, serif'; ctx.fillStyle = '#ffd98a';
@@ -347,12 +459,14 @@ function drawDayEnd(G) {
     ['Fish caught', G.caught + ''],
     ['Total weight', G.totalKg.toFixed(1) + ' kg  (goal ' + G.goalKg + ' kg)'],
     ['Best catch', best ? best.sp.name + ' · ' + best.kg.toFixed(1) + ' kg · ' + best.value + 'c' : '—'],
+    ['Contracts filled', G.contractsDone + '  🔔'],
+    ['Species album', Object.keys(G.album).length + ' / 14'],
     ['Coins banked', G.coins + 'c'],
     ['Creel unsold', creelValue(G) + 'c'],
     ['THE DAY WAS WORTH', dayWorth(G) + 'c'],
   ];
   rows.forEach((r, i) => {
-    const ry = y + 140 + i * 42, last = i === rows.length - 1;
+    const ry = y + 136 + i * 40, last = i === rows.length - 1;
     ctx.textAlign = 'left'; ctx.font = (last ? '900 21px' : '700 18px') + ' system-ui, sans-serif';
     ctx.fillStyle = last ? '#ffd98a' : '#b8cfe6'; ctx.fillText(r[0], x + 52, ry);
     ctx.textAlign = 'right'; ctx.fillStyle = last ? '#ffd98a' : '#ffffff';

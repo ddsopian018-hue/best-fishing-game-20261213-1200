@@ -300,10 +300,42 @@ function coinBurst(G, x, y, n) {
   for (let i = 0; i < n; i++)
     spawn(G, { kind: 'coin', x, y, vx: rr(-150, 150), vy: rr(-330, -140), life: rr(0.7, 1.2), t: 0, r: rr(5, 8) });
 }
+const CONFETTI = ['#ffd98a', '#7be495', '#ffb347', '#a8e6ff', '#ff9d7a'];
+function confetti(G, x, y, n) {
+  for (let i = 0; i < n; i++)
+    spawn(G, { kind: 'confetti', x, y, vx: rr(-190, 190), vy: rr(-360, -90),
+      life: rr(0.8, 1.5), t: 0, r: rr(3.5, 6.5), rot: rr(0, TAU), col: pick(CONFETTI) });
+}
+/* the frenzy zone boils gold: shimmer band, rising sparkle, a timer
+   written on the water so the decision — chase it? — reads at a glance */
+function drawFrenzy(G) {
+  if (G.frenzy < 0) return;
+  const z = ZONES[G.frenzy];
+  const pulse = 0.10 + 0.05 * Math.sin(G.t * 6);
+  ctx.fillStyle = 'rgba(255,196,80,' + pulse + ')';
+  ctx.fillRect(0, z.y0, W, z.y1 - z.y0);
+  ctx.strokeStyle = 'rgba(255,217,138,0.85)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
+  ctx.lineDashOffset = -G.t * 60;
+  ctx.beginPath(); ctx.moveTo(0, z.y0 + 2); ctx.lineTo(W, z.y0 + 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, z.y1 - 2); ctx.lineTo(W, z.y1 - 2); ctx.stroke();
+  ctx.setLineDash([]);
+  for (let i = 0; i < 26; i++) {
+    const x = ((i * 173 + G.t * 90) % W), y = z.y0 + ((i * 61 + G.t * 47) % Math.max(20, z.y1 - z.y0 - 16)) + 8;
+    ctx.fillStyle = 'rgba(255,236,180,' + (0.35 + 0.3 * Math.sin(G.t * 7 + i)) + ')';
+    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, TAU); ctx.fill();
+  }
+  ctx.font = '900 19px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const label = '🐠 FRENZY ' + Math.ceil(G.frenzyT) + 's — bites fast · +50% value';
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = 'rgba(60,36,4,0.78)';
+  ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2 - 16, z.y0 + 10, tw + 32, 32, 9); ctx.fill();
+  ctx.fillStyle = '#ffd98a'; ctx.fillText(label, W / 2, z.y0 + 27);
+}
 function updateParticles(G, dt) {
   for (const p of G.particles) {
     p.t += dt;
     if (p.kind === 'drop' || p.kind === 'coin') p.vy += 760 * dt;
+    if (p.kind === 'confetti') { p.vy += 520 * dt; p.vx *= (1 - dt * 1.6); p.rot += dt * 9; }
     if (p.kind === 'bubble') { p.x += Math.sin((G.t + p.t) * 9) * 22 * dt; if (p.y < SURF + 8) p.t = p.life; }
     p.x += p.vx * dt; p.y += p.vy * dt;
   }
@@ -326,6 +358,11 @@ function drawParticles(G) {
       ctx.fillStyle = 'rgba(255,205,84,' + a + ')';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * Math.abs(Math.cos(G.t * 9 + p.x)), p.r, 0, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(190,130,30,' + a + ')'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else if (p.kind === 'confetti') {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.globalAlpha = a; ctx.fillStyle = p.col;
+      ctx.fillRect(-p.r, -p.r * 0.45, p.r * 2, p.r * 0.9);
+      ctx.restore(); ctx.globalAlpha = 1;
     }
   }
 }

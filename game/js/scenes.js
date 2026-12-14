@@ -2,10 +2,22 @@
 /* ============================================================
    scenes.js — staged ?shot= scenes. The screenshots are real
    renders of this game's own code in a browser, posed at the
-   moments that prove the game: the legend on the line, a surge
-   in the kelp, the golden catch card, the ledger stall.
+   moments that prove the game: the legend on the line under a
+   frenzy with the contract board live, a surge in the kelp,
+   the new-species catch card, the ledger stall.
    Gameplay freezes; water, rain and sonar keep breathing.
    ============================================================ */
+function stageBoard() {
+  /* a mid-day market board + album, as a real session would leave them */
+  G.contracts = [
+    { kind: 'species', sp: 'Kelp Pike', need: 2, got: 1, text: '2× Kelp Pike', sub: 'kelp forest', reward: 128 },
+    { kind: 'tier', tier: 'Rare', need: 2, got: 1, text: '2× Rare or better', sub: 'any zone, any bait', reward: 180 },
+    { kind: 'weight', kg: 7, need: 1, got: 0, text: 'one fish over 7 kg', sub: 'deep water, brave line', reward: 238 },
+  ];
+  G.contractsDone = 3;
+  G.album = { 'Cinder Minnow': 0.5, 'Sunspangle Dace': 0.9, 'Brine Perch': 1.4, 'Copper Bream': 2.6,
+    'Kelp Pike': 4.4, 'Dusk Mackerel': 3.1, 'Ember Grouper': 6.8, 'Gloam Angler': 3.9, 'Widow Lantern': 5.1 };
+}
 function sceneCatch(name, kg, value, comboBonus) {
   const sp = SPECIES.find(s => s.name === name);
   return { sp, kg, value, comboBonus: comboBonus || 0 };
@@ -34,6 +46,8 @@ function stageCover() {
   /* the whole game in one frame: squall, sonar, four zones,
      Old Emberjaw on a straining line, ledger priced at right */
   stageCommon(0.52, 2);
+  stageBoard();
+  G.frenzy = 2; G.frenzyT = 14;
   G.state = 'fight'; G.caught = 9; G.totalKg = 31.2; G.coins = 128; G.combo = 4;
   G.log = [
     sceneCatch('Kelp Pike', 4.4, 71), sceneCatch('Ember Grouper', 6.8, 118),
@@ -55,6 +69,7 @@ function stageCover() {
 function stageFight() {
   /* a kelp pike surging: strain in the red, the read that saves you */
   stageCommon(0.34, 1);
+  stageBoard();
   G.state = 'fight'; G.caught = 5; G.totalKg = 14.8; G.coins = 86; G.combo = 3;
   G.log = [
     sceneCatch('Brine Perch', 1.4, 19), sceneCatch('Copper Bream', 2.6, 37),
@@ -73,21 +88,27 @@ function stageFight() {
 function stageCatch() {
   /* the golden hour, landed: card, combo bonus, ledger updated */
   stageCommon(0.72, 0);
+  stageBoard();
+  G.album['The Gilded Hour'] = 7.2; G.albumNew = true;
   G.state = 'landed'; G.stateT = 0.55;
   G.caught = 11; G.totalKg = 38.6; G.coins = 214; G.combo = 5;
   G.log = [
     sceneCatch('Ember Grouper', 7.4, 126), sceneCatch('Abyssal Oarfish', 11.8, 318),
     sceneCatch('Widow Lantern', 6.2, 262), sceneCatch('The Gilded Hour', 7.2, 604, 92),
   ];
+  G.log[3].frenzyBonus = 210;
   G.creel = G.log.slice();
   G.lastCatch = G.log[G.log.length - 1];
-  G.banners = [{ text: '🎯 40 kg GOAL IN SIGHT!', color: '#7be495', big: false, t: 0.3, life: 999 }];
+  G.banners = [{ text: '🔔 CONTRACT FILLED  +180c', color: '#7be495', big: true, t: 0.3, life: 999 }];
+  G.floaters = [{ x: BOAT_X + 150, y: SURF - 64, text: '+604c', color: '#ffd98a', big: true, t: 0.4, life: 999 }];
   coinBurst(G, BOAT_X + 150, SURF - 70, 30); splash(G, BOAT_X + 150, SURF, 30, 1.6);
+  confetti(G, BOAT_X + 150, SURF - 90, 36);
   for (let i = 0; i < 16; i++) updateParticles(G, 0.03);
 }
 function stageLedger() {
   /* the stall: every fish priced, gear that changes the cast */
   stageCommon(0.55, 1);
+  stageBoard();
   G.state = 'ready'; G.panel = 'stall';
   G.caught = 12; G.totalKg = 44.3; G.coins = 96; G.combo = 2;
   G.creel = [
